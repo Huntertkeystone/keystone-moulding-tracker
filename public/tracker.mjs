@@ -152,6 +152,32 @@ function currentRows(){
     .filter(row=>!keys.has(row.key)).map(row=>({...row,absent:true}))];
 }
 function visibleRows(){let search=$('search').value.toLowerCase();let rows=currentRows().filter(r=>tab==='completed'?r.alreadyRun:!r.alreadyRun&&(tab==='new'?(r.days<=6&&!hidden(r)&&!previouslyHandled(r)):(record(r)?.status===tabStatus[tab]&&(viewingBatch||!review(r).length))));return rows.filter(r=>[r.order,r.number,r.species,r.description].join(' ').toLowerCase().includes(search)).sort((a,b)=>(a.days??999)-(b.days??999)||a.number.localeCompare(b.number)||a.species.localeCompare(b.species));}
+function rememberedStatusCounts(rows=currentRows()){
+  const counts=new Map(['To Run','To Pull','Sent to Moulder','Already Run'].map(status=>[status,new Set()]));
+  for(const row of rows){
+    const pair=row.order+'|'+row.number,marked=record(row)?.status;
+    const status=row.alreadyRun?'Already Run':(marked&&marked!=='New'?marked:displayState()?.priorScheduled?.[pair]?.[0]);
+    if(counts.has(status))counts.get(status).add(pair);
+  }
+  return Object.fromEntries([...counts].map(([status,pairs])=>[status,pairs.size]));
+}
+function statusHistoryNotice(rows){
+  if(viewingBatch||!hasLoadedSchedule())return '';
+  if(tab==='new'){
+    const days=+$('days').value,due=currentRows().filter(row=>row.days<=days),counts=rememberedStatusCounts(due);
+    const details=[['To Run','To Run'],['To Pull','To Pull (treated as pulled)'],['Sent to Moulder','Sent'],['Already Run','Already Run']]
+      .filter(([status])=>counts[status]).map(([status,label])=>counts[status]+' '+label);
+    return details.length?'Previously handled within the '+days+'-workday window: '+details.join(', ')+'. These items remain saved in Batch History and will not return to New.':'';
+  }
+  if(tab==='pull'&&!rows.length&&!$('search').value.trim()){
+    const priorPull=new Set(currentRows().filter(row=>{
+      const pair=row.order+'|'+row.number;
+      return displayState()?.priorScheduled?.[pair]?.[0]==='To Pull'&&record(row)?.status!=='To Pull';
+    }).map(row=>row.order+'|'+row.number));
+    return priorPull.size?'No To Pull items are active in this batch. '+priorPull.size+' earlier To Pull '+(priorPull.size===1?'item is':'items are')+' remembered as pulled; review Batch History for the record.':'';
+  }
+  return '';
+}
 function sizingLabel(r){
  const notes=r.notes||[]; let used=0;
  const explicit=n=>/(?:\d\s*(?:['′’]|ft\b|feet\b)|(?:"|inches\b|in\b)\s*(?:long|length))/i.test(n);
@@ -254,10 +280,13 @@ function render(){
   $('operator').textContent=operator;
   const rows=enabled?visibleRows():[];
   const due=currentRows().filter(row=>row.days<=+$('days').value);
-  $('metrics').innerHTML='<span><b>'+rows.length+'</b> visible lines</span><span><b>'+rows.reduce((total,row)=>total+row.qty,0)+'</b> pieces</span><span><b>'+due.filter(hidden).length+'</b> already marked / excluded</span>';
+  $('metrics').innerHTML='<span><b>'+rows.length+'</b> visible lines</span><span><b>'+rows.reduce((total,row)=>total+row.qty,0)+'</b> pieces</span><span><b>'+due.filter(row=>row.alreadyRun||previouslyHandled(row)).length+'</b> already marked / excluded</span>';
   $('snapshot').textContent=historical?(data.reports?.length??0)+' saved moulder reports'
     :hasLoadedSchedule()?'Schedule imported '+batchDate.format(new Date(data.snapshot.importedAt))+' · '+data.snapshot.scheduleCount+' schedule lines'
     :'Upload both PDFs to create the run list.';
+  const historyNotice=statusHistoryNotice(rows);
+  $('historyNotice').textContent=historyNotice;
+  $('historyNotice').hidden=!historyNotice;
   $('results').innerHTML=rows.length?tableHTML(rows,!historical&&tab==='new'):'<div class="empty">'+(!historical&&!hasLoadedSchedule()?'Choose the two PDFs, then click Generate.':'No lines in this view.')+'</div>';
   $('selected').textContent=selection.size+' selected';
   $('apply').hidden=tab!=='new';

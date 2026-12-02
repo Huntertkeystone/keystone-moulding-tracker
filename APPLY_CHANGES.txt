@@ -1,10 +1,9 @@
-Keystone Moulding Tracker — change-only package
+Keystone Moulding Tracker — pull-history visibility update
 
-Compared with the project ZIP supplied for this task, these four existing application files changed in the latest tracker project. Replace the matching files in your project with these versions; leave all other project files as they are.
+Replace these two files in the tracker project with the versions in this package:
+- public/index.html
+- public/tracker.mjs
 
-Also included: Keystone_Moulding_Tracker_Batch_Backfill.sql, which adds the reconstructed Nov. 25 batch-history row to the remote D1 tracker_batches table. Copy this SQL file into the project root (next to wrangler.jsonc), then run once from that folder:
+This update keeps To Pull as a completed/final status. It adds a notice on New showing already-handled rows in the current due window, including To Pull rows treated as pulled, and a notice in an empty To Pull tab for prior To Pull rows still present in the schedule. It also fixes the existing “already marked / excluded” count to include statuses carried across batches. Prior details remain in Batch History.
 
-npx wrangler d1 execute keystone-moulding-tracker --remote --file=Keystone_Moulding_Tracker_Batch_Backfill.sql
-
-Verify with:
-npx wrangler d1 execute keystone-moulding-tracker --remote --command="SELECT id, position, started_at, saved_at FROM tracker_batches WHERE id = '2adc9d5b-0c01-4c00-a1f5-679e5b379d30';"
+No database migration is required.

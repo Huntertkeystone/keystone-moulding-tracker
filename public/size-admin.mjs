@@ -17,6 +17,7 @@ function edit(number){
 }
 function render(){
  $('sizeFields').disabled=busy||!revision;
+ $('importWorksheet').disabled=busy||!revision;
  $('missingSizesText').textContent=missing.length?missing.length+' moulding profiles need dimensions before work can continue.':'No missing sizes in the current work list.';
  $('missingSizesList').replaceChildren(...missing.map(item=>{const b=document.createElement('button');b.type='button';b.textContent=item.number;b.title=item.reason;b.disabled=busy;b.onclick=()=>edit(item.number);return b;}));
  $('sizeRows').replaceChildren(...Object.entries(sizes).sort(([a],[b])=>a.localeCompare(b)).map(([number,size])=>{
@@ -25,6 +26,17 @@ function render(){
  }));
 }
 async function load(){const res=await fetch('/api/moulding-sizes',{cache:'no-store',redirect:'error'});const result=await res.json();if(!res.ok||!result.canAdmin)throw Error(result.error||'Moulding admin access is required.');revision=result.revision;sizes=result.sizes;missing=result.missing;legacyOverrides=result.legacyOverrides??{};render();}
+$('importWorksheet').onclick=async()=>{
+ if(busy||!revision)return;
+ busy=true;render();message('Importing worksheet sizes…');
+ try{
+  const res=await fetch('/api/moulding-sizes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,action:'import-worksheet'}),redirect:'error'});
+  const result=await res.json();if(!res.ok){if(res.status===409)await load();throw Error(result.error||'Import failed.');}
+  revision=result.revision;sizes=result.sizes;missing=result.missing;
+  message(result.importedCount+' sizes imported and saved. Existing entries were kept.'+(dirty?' Your unsaved form is also kept.':''));
+ }catch(error){message(error.message+' Your form and tracking work are kept. You can retry the import safely.',true);}
+ finally{busy=false;render();}
+};
 async function save(number,size){
  if(busy||!revision)return;remember();busy=true;render();message('Saving sizes…');
  try{

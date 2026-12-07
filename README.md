@@ -25,8 +25,11 @@ Upload the MFG and Order Entry PDFs and select **Generate**. The browser reads t
 Open **Moulding Admin** in the tracker header, or `/admin.html`. The existing
 `TRACKER_SETUP_EMAIL` account has admin access. Enter rough rip width, minimum
 thickness to the moulder, and sticks per pass. Inches accept fractions or decimals.
-Worksheet suggestions prefill the form for known profiles, but only **Save sizes**
-activates an entry. Existing legacy overrides are retained and can prefill sticks.
+Click **Import worksheet sizes** to save the 24 complete numeric entries from
+`Moulding_Dimensions(1).xlsx` in one operation. Existing catalogue entries are skipped
+and legacy sticks-per-pass settings are preserved. Imports are safe to retry.
+Variable widths, TBD/Flag/? values, and the unconfirmed 5095 ID are excluded.
+Other worksheet suggestions prefill the form; **Save sizes** activates those entries. Existing legacy overrides are retained and can prefill sticks.
 
 Choose **Use each order's width** for variable profiles. Enter the rough-width
 allowance explicitly (0 means use the order width unchanged). Thickness is still

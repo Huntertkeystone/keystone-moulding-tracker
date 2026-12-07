@@ -7,7 +7,9 @@ Do not replace your D1 database or rerun the old backfill SQL.
 
 Open Moulding Admin from the tracker header. Your existing configured admin
 account can save rough width, minimum thickness and sticks per pass. Worksheet
-suggestions are not active until reviewed and saved. Variable widths require an
+values can be saved in bulk with Import worksheet sizes (24 complete entries).
+Existing saved sizes are kept; variable/uncertain entries are excluded.
+Variable widths require an
 explicit allowance (enter 0 if appropriate) and a width on each order.
 
 Importing saves the schedule first. Missing sizes then pause scheduling/printing.

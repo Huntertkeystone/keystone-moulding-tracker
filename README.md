@@ -42,6 +42,7 @@ block scheduling and printing. Already handled/archived work does not require
 retroactive dimensions. The warning links to the relevant admin entry. Return
 from admin or choose **Check sizes again** to continue. The backend also checks
 new scheduling and sent reports, and regular operators cannot change the catalogue.
+Printed pages show rough rip width and minimum thickness in large, separate fields.
 Saved reports retain the dimensions used when the report was prepared.
 
 Every import/status/report change automatically saves to D1. Before sending it,

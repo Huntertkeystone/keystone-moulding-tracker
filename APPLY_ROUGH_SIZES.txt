@@ -13,8 +13,8 @@ Variable widths require an
 explicit allowance (enter 0 if appropriate) and a width on each order.
 
 Importing saves the schedule first. Missing sizes then pause scheduling/printing.
-Admin changes unlock work without another PDF upload. Rough dimensions appear
-on the printed request. Stock customer order numbers and lengths stay hidden.
+Admin changes unlock work without another PDF upload. Rough rip width and minimum thickness appear as large, separate fields
+on every printed request page. Stock customer order numbers and lengths stay hidden.
 
 Failed saves retain a browser recovery draft and show Retry save. Reopening the
 same browser restores that draft. Keep the page open if browser recovery storage

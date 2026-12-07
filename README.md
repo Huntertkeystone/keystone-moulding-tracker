@@ -18,3 +18,46 @@ Upload the MFG and Order Entry PDFs and select **Generate**. The browser reads t
 - [D1 database setup](https://developers.cloudflare.com/d1/configuration/data-location/)
 - [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 - [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)
+
+
+## Rough sizes and recovery
+
+Open **Moulding Admin** in the tracker header, or `/admin.html`. The existing
+`TRACKER_SETUP_EMAIL` account has admin access. Enter rough rip width, minimum
+thickness to the moulder, and sticks per pass. Inches accept fractions or decimals.
+Worksheet suggestions prefill the form for known profiles, but only **Save sizes**
+activates an entry. Existing legacy overrides are retained and can prefill sticks.
+
+Choose **Use each order's width** for variable profiles. Enter the rough-width
+allowance explicitly (0 means use the order width unchanged). Thickness is still
+required. If a sizing note or some pieces lack an order width, the batch stays
+paused; enter a fixed width or correct the source report.
+
+After importing, the parsed schedule is saved even when sizes are missing. Missing
+sizes for actionable work due within six workdays (or pending To Run/To Pull work)
+block scheduling and printing. Already handled/archived work does not require
+retroactive dimensions. The warning links to the relevant admin entry. Return
+from admin or choose **Check sizes again** to continue. The backend also checks
+new scheduling and sent reports, and regular operators cannot change the catalogue.
+Saved reports retain the dimensions used when the report was prepared.
+
+Every import/status/report change automatically saves to D1. Before sending it,
+the browser keeps a recovery draft in IndexedDB, scoped to the signed-in email.
+Failed saves keep the working data instead of rolling it back. Retry save resumes
+it; reloading restores unsaved data, selected checkboxes and pending print state.
+Admin form edits have their own browser draft and close warning. Admin-only
+revision changes can be rebased automatically; other shared-work conflicts keep
+the draft and offer a recovery download rather than overwrite shared work.
+Browser recovery is a fallback on that browser, not another shared database.
+Do not clear browser storage while an unsaved draft is present. If recovery
+storage is unavailable, the page says so and asks you to stay until saving succeeds.
+A successful server save is always the shared source of truth.
+
+## Validate this change
+
+`node --test test/rough-sizes.test.mjs`
+
+Tests cover dimension validation, variable-width coverage, the server-side gate,
+admin permissions, revision conflicts, and preservation of existing work.
+No D1 migration or re-import is required for rough sizes: the catalogue lives in
+existing tracker state. Deploy through the existing GitHub/Cloudflare workflow.

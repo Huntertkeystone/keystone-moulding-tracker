@@ -1,0 +1,22 @@
+ROUGH MOULDING SIZES + SAVE RECOVERY
+
+Upload the folders/files in this changes ZIP to the root of your existing
+tracker repository, preserving public/, src/ and test/. Commit and let your
+normal Cloudflare build deploy the change. No database migration or data import.
+Do not replace your D1 database or rerun the old backfill SQL.
+
+Open Moulding Admin from the tracker header. Your existing configured admin
+account can save rough width, minimum thickness and sticks per pass. Worksheet
+suggestions are not active until reviewed and saved. Variable widths require an
+explicit allowance (enter 0 if appropriate) and a width on each order.
+
+Importing saves the schedule first. Missing sizes then pause scheduling/printing.
+Admin changes unlock work without another PDF upload. Rough dimensions appear
+on the printed request. Stock customer order numbers and lengths stay hidden.
+
+Failed saves retain a browser recovery draft and show Retry save. Reopening the
+same browser restores that draft. Keep the page open if browser recovery storage
+is unavailable. Download recovery copy preserves a conflicting draft if needed.
+
+The ZIP contains changed/new source files only; existing drawing packs, config,
+Cloudflare IDs, Access settings and live tracking history remain in your project.

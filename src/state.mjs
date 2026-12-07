@@ -1,3 +1,4 @@
+import { assertProductionSizes } from '../public/rough-sizes.mjs';
 export const MAX_BYTES = 4_000_000;
 const statuses = new Set(['New', 'To Run', 'To Pull', 'Sent to Moulder']);
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -120,6 +121,7 @@ function stampAudit(data, previous, email, timestamp) {
 
 export function prepareUpdate(data, previous, email) {
   validateTracker(data);
+  assertProductionSizes(data, previous);
   data.priorScheduled = { ...(previous.priorScheduled ?? {}), ...(data.priorScheduled ?? {}) };
   data.deletedBatchIds = [...new Set([...(previous.deletedBatchIds ?? []), ...(data.deletedBatchIds ?? [])])];
   const timestamp = new Date().toISOString();

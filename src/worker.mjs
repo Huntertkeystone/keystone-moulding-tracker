@@ -1,3 +1,4 @@
+import { sizesRequest } from './sizes.mjs';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { MAX_BYTES, archiveBatch, initializeState, prepareUpdate, readBatchHistory, readState, startBatch, validateTracker, writeState } from './state.mjs';
 
@@ -129,7 +130,7 @@ async function saveCurrentBatchRequest(request, env, email, url) {
     return response({ error: 'The current batch has no schedule to save.' }, 400);
   }
   const data = input.data;
-  for (const field of ['mouldingOverrides', 'activeBatch', 'priorScheduledArchiveScanAt']) {
+  for (const field of ['mouldingOverrides', 'mouldingSizes', 'activeBatch', 'priorScheduledArchiveScanAt']) {
     if (Object.hasOwn(current.data, field)) data[field] = current.data[field];
     else delete data[field];
   }
@@ -243,7 +244,7 @@ async function stateRequest(request, env, email, url) {
   let update;
   try {
     if (input.data && typeof input.data === 'object') {
-      for (const field of ['mouldingOverrides', 'activeBatch', 'priorScheduledArchiveScanAt']) {
+      for (const field of ['mouldingOverrides', 'mouldingSizes', 'activeBatch', 'priorScheduledArchiveScanAt']) {
         if (Object.hasOwn(current.data, field)) input.data[field] = current.data[field];
         else delete input.data[field];
       }
@@ -314,6 +315,7 @@ export default {
       if (/^\/admin(?:\.html)?\/?$/i.test(assetPath) && !canInitialize(env, email)) {
         return new Response('Moulding admin access is required.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
       }
+      if (url.pathname === '/api/moulding-sizes') return await sizesRequest(request, env, email, url);
       if (url.pathname === '/api/admin/overrides') return await overridesRequest(request, env, email, url);
       if (url.pathname === '/api/batches' || url.pathname.startsWith('/api/batches/')) return await batchesRequest(request, env, email, url);
       if (url.pathname === '/api/state') return await stateRequest(request, env, email, url);

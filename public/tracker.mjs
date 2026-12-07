@@ -1,3 +1,5 @@
+import { missingSizes, rowSizeIssue, validSize, orderWidths, sameWork } from './rough-sizes.mjs';
+import { readDraft, writeDraft, clearDraft } from './recovery.mjs';
 import * as pdfjs from './pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -7,11 +9,34 @@ const tabStatus={run:'To Run',pull:'To Pull',sent:'Sent to Moulder'};
 let db=null, committed=null, revision=0, operator='', tab='new', selection=new Set();
 let generating=false, saving=false, refreshing=false, printing=false, pendingPrint=null;
 let setupAvailable=false, viewingBatch=null;
-let loadedImport=null;
-function hasLoadedSchedule(){
-  return !!loadedImport&&db?.snapshot?.importedAt===loadedImport.at
-    &&pdfInputs.every((id,index)=>$(id).files[0]===loadedImport.files[index]);
+let dirty=false,recoveryChecked=false,draftFault='',pendingSaveBatch=false,draftWrites=Promise.resolve();
+function hasLoadedSchedule(){ return !!db?.snapshot; }
+async function keepDraft(){
+ if(!db||!operator)return;
+ const email=operator,snapshot={data:structuredClone(db),base:structuredClone(committed),revision,selection:[...selection],pendingPrint,dirty,saveBatch:pendingSaveBatch,savedAt:now()};
+ draftWrites=draftWrites.catch(()=>{}).then(()=>writeDraft(email,snapshot));
+ try{await draftWrites;draftFault='';}catch{draftFault='Browser recovery storage is unavailable. Keep this page open until the shared save succeeds.';}
 }
+async function recoverDraft(payload){
+ if(recoveryChecked)return;recoveryChecked=true;
+ try{
+  const draft=await readDraft(operator);if(!draft)return;
+  if(draft.data?.recoveryWriteId&&draft.data.recoveryWriteId===payload.data.recoveryWriteId){
+   selection=new Set(draft.selection??[]);pendingPrint=draft.pendingPrint??null;await clearDraft(operator);return;
+  }
+  if(!draft.dirty){
+   if(sameWork(draft.data,payload.data)){selection=new Set(draft.selection??[]);pendingPrint=draft.pendingPrint??null;}
+   await clearDraft(operator);return;
+  }
+  const canRebase=sameWork(draft.base,payload.data);
+  db=draft.data;committed=canRebase?structuredClone(payload.data):draft.base;revision=canRebase?payload.revision:draft.revision;
+  db.mouldingSizes=payload.data.mouldingSizes??{};db.mouldingOverrides=payload.data.mouldingOverrides??{};
+  dirty=true;pendingSaveBatch=!!draft.saveBatch;selection=new Set(draft.selection??[]);pendingPrint=draft.pendingPrint??null;
+  message(canRebase?'Unsaved work restored. Retry save to continue.':'Unsaved work restored. Shared work also changed; keep a recovery copy before resolving the conflict.',true);
+ }catch{draftFault='Recovery storage could not be read. Keep this page open while working.';}
+}
+function sizesBlocked(){return !viewingBatch&&db?missingSizes(db):[];}
+function productionReady(){const missing=sizesBlocked();if(missing.length){message('Work paused: rough sizes are needed for '+missing.map(x=>x.number).join(', ')+'. Open Moulding Admin.',true);render();return false;}return true;}
 const displayState=()=>viewingBatch?.data??db;
 const batchDate=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/New_York'});
 const activityDate=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/New_York'});
@@ -196,7 +221,12 @@ function formatRunWidth(widthInches){
   return (whole?whole+' ':'')+numerator+'/'+denominator;
 }
 
-function overrideLabel(number, overrides=displayState()?.mouldingOverrides){
+function overrideLabel(number, overrides=displayState()?.mouldingOverrides, sizes=displayState()?.mouldingSizes, rows=displayState()?.snapshot?.rows??[]){
+  const size=sizes?.[number];
+  if(validSize(size)){
+    const widths=size.widthMode==='fixed'?[size.widthInches]:[...new Set(rows.filter(r=>r.number===number).flatMap(r=>orderWidths(r).map(w=>w+size.allowanceInches)))];
+    return ['Rough width '+(widths.length?widths.map(formatRunWidth).join(', ')+'″':'per order'), 'Min thickness '+formatRunWidth(size.thicknessInches)+'″',size.sticksPerPass>1?size.sticksPerPass+' sticks per pass':''].filter(Boolean).join(' · ');
+  }
   const override=overrides?.[number];
   if(!override)return '';
   const labels=[];
@@ -224,7 +254,7 @@ function updateGenerate(){
   const label=ready?'Both PDFs ready':selected+' of '+pdfInputs.length+' PDFs selected';
   if(readiness.textContent!==label)readiness.textContent=label;
   readiness.classList.toggle('is-ready',ready);
-  $('generate').disabled=!db||!ready||busy()||!!viewingBatch;
+  $('generate').disabled=!db||!ready||busy()||dirty||!!viewingBatch;
   $('generate').title=ready?'Generate the moulding list':'Choose both PDFs to generate the list';
 }
 for(const id of pdfInputs){
@@ -261,12 +291,12 @@ for(const id of pdfInputs){
 function render(){
   const enabled=!!db, historical=!!viewingBatch, data=displayState();
   document.body.classList.toggle('tracking-locked',!enabled);
-  for(const id of ['schedule','wip','search'])$(id).disabled=!enabled||busy();
+  for(const id of ['schedule','wip','search'])$(id).disabled=!enabled||busy()||dirty;
   document.querySelectorAll('[data-needs-db], [data-tab]').forEach(e=>e.disabled=!enabled||busy());
-  for(const id of ['schedule','wip','print'])$(id).disabled=!enabled||busy()||historical;
+  for(const id of ['schedule','wip','print'])$(id).disabled=!enabled||busy()||dirty||historical;
   $('print').hidden=historical||!hasLoadedSchedule();
   $('newBatch').disabled=busy()||historical||(!db?.snapshot&&!Object.keys(db?.records??{}).length);
-  $('viewBatches').disabled=busy();
+  $('viewBatches').disabled=busy()||dirty;
   $('archiveBanner').hidden=!historical;
   $('archiveLabel').textContent=historical?batchLabel(viewingBatch):'';
   $('importPanel').hidden=historical;
@@ -278,6 +308,14 @@ function render(){
   $('state').textContent=saving?'Saving changes…':startedAt?'Current batch · '+batchDate.format(new Date(startedAt))
     :enabled?'Shared tracker':setupAvailable?'First-time setup':'Shared tracker unavailable';
   $('operator').textContent=operator;
+  const missing=sizesBlocked();
+  $('sizesNeeded').hidden=historical||!missing.length;
+  $('sizesNeededList').replaceChildren(...missing.map(item=>{const li=document.createElement('li'),a=document.createElement('a');a.href='/admin.html?number='+encodeURIComponent(item.number);a.target='_blank';a.rel='noopener';a.textContent=item.number;li.append(a,document.createTextNode(' — '+item.reason));return li;}));
+  for(const id of ['apply','pull','print'])$(id).disabled=$(id).disabled||dirty||!!missing.length;
+  $('newBatch').disabled=$('newBatch').disabled||dirty;
+  $('saveRecovery').hidden=!dirty&&!draftFault;
+  $('saveRecoveryText').textContent=draftFault||(saving?'Saving changes…':'Unsaved work is kept in this browser. Retry save before continuing.');
+  $('retrySave').disabled=busy()||!dirty;$('recoveryDownload').disabled=busy()||!db;
   const rows=enabled?visibleRows():[];
   const due=currentRows().filter(row=>row.days<=+$('days').value);
   $('metrics').innerHTML='<span><b>'+rows.length+'</b> visible lines</span><span><b>'+rows.reduce((total,row)=>total+row.qty,0)+'</b> pieces</span><span><b>'+due.filter(row=>row.alreadyRun||previouslyHandled(row)).length+'</b> already marked / excluded</span>';
@@ -300,18 +338,18 @@ function render(){
   if(selectAll){
     const selectable=rows.filter(row=>!row.alreadyRun&&!previouslyHandled(row));
     selectAll.checked=selectable.length>0&&selectable.every(row=>selection.has(row.key));
-    selectAll.disabled=busy();
+    selectAll.disabled=busy()||dirty||!!missing.length;
     selectAll.onchange=({target})=>{
       for(const row of selectable)target.checked?selection.add(row.key):selection.delete(row.key);
-      render();
+      render();void keepDraft();
     };
   }
   for(const checkbox of document.querySelectorAll('[data-key]')){
     const row=rows.find(item=>item.key===checkbox.dataset.key);
-    checkbox.disabled=busy()||!row||row.alreadyRun||previouslyHandled(row);
+    checkbox.disabled=busy()||dirty||!!missing.length||!row||row.alreadyRun||previouslyHandled(row);
     checkbox.onchange=()=>{
       checkbox.checked?selection.add(checkbox.dataset.key):selection.delete(checkbox.dataset.key);
-      $('selected').textContent=selection.size+' selected';
+      $('selected').textContent=selection.size+' selected';void keepDraft();
     };
   }
 }
@@ -345,7 +383,7 @@ function acceptShared(payload){
 }
 
 async function refreshShared(){
-  if(busy()||$('reportDone').open)return;
+  if(busy()||dirty||$('reportDone').open)return;
   refreshing=true;
   try{
     const payload=await sharedRequest();
@@ -356,11 +394,13 @@ async function refreshShared(){
       return;
     }
     if(payload.revision!==revision){
+      const changedWork=!!committed&&!sameWork(committed,payload.data);
       acceptShared(payload);
-      selection.clear();
-      pendingPrint=null;
+      selection=new Set([...selection].filter(key=>db.snapshot?.rows.some(r=>r.key===key&&!r.alreadyRun&&!previouslyHandled(r))));
+      if(changedWork)pendingPrint=null;
       message('Latest shared tracking loaded.');
     }
+    await recoverDraft(payload);
   }catch(error){
     if(!db){setupAvailable=false;message(error.message,true);}
   }finally{
@@ -369,30 +409,42 @@ async function refreshShared(){
   }
 }
 
-async function save(success, saveBatch=false){
-  saving=true;
-  render();
+async function save(success, saveBatch=pendingSaveBatch){
+  saving=true;dirty=true;pendingSaveBatch=saveBatch;db.recoveryWriteId=crypto.randomUUID();render();await keepDraft();
   try{
-    acceptShared(await sharedRequest({revision,data:db},saveBatch?'POST':'PUT',saveBatch?'/api/batches/save-current':'/api/state'));
-    message(success);
-    return true;
-  }catch(error){
-    db=structuredClone(committed);
-    try{
+    const send=()=>sharedRequest({revision,data:db},saveBatch?'POST':'PUT',saveBatch?'/api/batches/save-current':'/api/state');
+    let payload;
+    try{payload=await send();}catch(error){
+      if(error.status!==409)throw error;
       const current=await sharedRequest();
-      if(!current.needsSetup)acceptShared(current);
-    }catch{}
-    pendingPrint=null;
-    selection.clear();
-    message(error.status===409?error.message:'Save could not be confirmed. Review the shared list before retrying. '+error.message,true);
-  }finally{
-    saving=false;
-    render();
-  }
+      if(current.needsSetup||!sameWork(committed,current.data))throw error;
+      // Admin-only updates can safely be rebased without losing this operator's work.
+      committed=structuredClone(current.data);revision=current.revision;
+      db.mouldingSizes=current.data.mouldingSizes??{};db.mouldingOverrides=current.data.mouldingOverrides??{};
+      await keepDraft();payload=await send();
+    }
+    acceptShared(payload);dirty=false;pendingSaveBatch=false;draftFault='';
+    try{await clearDraft(operator);}catch{draftFault='Changes are saved, but this browser could not clear its recovery copy.';}
+    message(success);return true;
+  }catch(error){
+    // Never roll back or replace the user's draft after a failed/conflicting save.
+    try{const current=await sharedRequest();if(current.data?.recoveryWriteId===db.recoveryWriteId){acceptShared(current);dirty=false;pendingSaveBatch=false;draftFault='';await clearDraft(operator);message(success);return true;}}catch{}
+    await keepDraft();message('Save not confirmed. Your work is kept here. '+error.message,true);return false;
+  }finally{saving=false;render();}
 }
+$('retrySave').onclick=()=>{if(dirty&&!busy())save('Recovered changes saved.');};
+$('recoveryDownload').onclick=()=>{if(!db)return;const url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='Moulding_Recovery_'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);};
+$('checkSizes').onclick=async()=>{
+ if(busy())return;refreshing=true;render();
+ try{const current=await sharedRequest();if(current.needsSetup)throw Error('Tracker is unavailable.');
+  if(dirty){if(!sameWork(committed,current.data))throw Error('Shared work changed. Your draft is retained.');committed=structuredClone(current.data);revision=current.revision;db.mouldingSizes=current.data.mouldingSizes??{};db.mouldingOverrides=current.data.mouldingOverrides??{};await keepDraft();}
+  else acceptShared(current);
+  message(sizesBlocked().length?'Some rough sizes are still missing.':'Sizes are complete. '+(dirty?'Retry save to continue.':'Work can continue.'));
+ }catch(error){message(error.message,true);}finally{refreshing=false;render();}
+};
 
 $('newBatch').onclick=async()=>{
-  if(!db||busy()||viewingBatch||!confirm('Save this batch to history and start a new work list?'))return;
+  if(!db||busy()||dirty||viewingBatch||!confirm('Save this batch to history and start a new work list?'))return;
   saving=true;
   render();
   try{
@@ -515,17 +567,17 @@ $('generate').onclick=async()=>{
     tab='new';
     pendingPrint=null;
     const count=parsed.rows.filter(row=>row.alreadyRun).length;
-    if(await save(count?'Schedule saved. '+count+' crossed-off '+(count===1?'line is':'lines are')+' in Already Run.':'Schedule saved.'))loadedImport={at:db.snapshot.importedAt,files:[schedule,wip]};
+    await save(count?'Schedule saved. '+count+' crossed-off '+(count===1?'line is':'lines are')+' in Already Run.':'Schedule saved.');
   }catch(error){message(error.message,true);}
   finally{generating=false;render();}
 };
 function markRows(rows,status){for(const r of rows){let previous=record(r);const rec={...r,status,markedAt:now(),markedBy:''};delete rec.absent;db.records[r.key]=rec;db.history.push({at:now(),key:r.key,status,previous:previous?structuredClone(previous):null,current:structuredClone(rec)});}}
-async function changeSelected(status){if(busy()||viewingBatch)return;if(!db||!selection.size){message('Select one or more lines first.',true);return;}const rows=visibleRows().filter(r=>selection.has(r.key));if(rows.some(r=>r.alreadyRun||previouslyHandled(r))){message('Already-run or previously handled mouldings cannot be scheduled again.',true);return;}if(rows.some(r=>r.issues.length)&&status!=='New'){message('Resolve PDF matching/quantity issues before marking these lines.',true);return;}if(rows.some(r=>review(r).length)&&!confirm('These lines changed or have another marked variant. Check any earlier moulder request before accepting the current quantity and sizing. Apply '+status+'?'))return;markRows(rows,status);selection.clear();await save(rows.length+' '+(rows.length===1?'line':'lines')+' marked '+status+'.');}
+async function changeSelected(status){if(busy()||dirty||viewingBatch||!productionReady())return;if(!db||!selection.size){message('Select one or more lines first.',true);return;}const rows=visibleRows().filter(r=>selection.has(r.key));if(rows.some(r=>r.alreadyRun||previouslyHandled(r))){message('Already-run or previously handled mouldings cannot be scheduled again.',true);return;}if(rows.some(r=>r.issues.length)&&status!=='New'){message('Resolve PDF matching/quantity issues before marking these lines.',true);return;}if(rows.some(r=>review(r).length)&&!confirm('These lines changed or have another marked variant. Check any earlier moulder request before accepting the current quantity and sizing. Apply '+status+'?'))return;markRows(rows,status);selection.clear();await save(rows.length+' '+(rows.length===1?'line':'lines')+' marked '+status+'.');}
 function archiveMissing(rows){const live=new Set(rows.map(r=>r.key));db.archivedRecords??={};for(const [key,r] of Object.entries(db.records)){if(!live.has(key)){db.archivedRecords[key]=structuredClone(r);db.history.push({at:now(),key,event:'Removed from MFG schedule',previous:structuredClone(r),current:null});delete db.records[key];}}}
 $('apply').onclick=()=>changeSelected('To Run');$('pull').onclick=()=>changeSelected('To Pull');$('reset').onclick=()=>changeSelected('New');
 function finishReport(){if(!pendingPrint)return;$('reportDoneDetail').textContent=pendingPrint.rows.length+' lines in report '+pendingPrint.id+' · Batch '+String(pendingPrint.batchId||'').slice(0,8);$('reportDoneDetail').textContent+=' · Check all grouped order pages and profile drawings, including any manual-drawing reminders.';if(!$('reportDone').open)$('reportDone').showModal();}
 $('send').onclick=finishReport;$('notPrinted').onclick=()=>{$('reportDone').close();pendingPrint=null;message('Items remain in To Run. Print again when ready.');render();};
-$('printedSave').onclick=async()=>{const batch=pendingPrint;if(busy()||!batch?.rows.length)return;const rows=batch.rows.map(r=>currentRows().find(x=>x.key===r.key));if(rows.some((r,i)=>!r||r.alreadyRun||priorBatchHandled(r)||record(r)?.status!=='To Run'||r.fingerprint!==batch.rows[i].fingerprint||review(r).length)){$('reportDone').close();message('The prepared report no longer matches the current To Run list. Print a fresh report before marking it sent.',true);return;}$('reportDone').close();markRows(rows,'Sent to Moulder');db.reports??=[];db.reports.push({...batch,sentAt:now()});db.pendingRunReport=null;pendingPrint=null;selection.clear();await save('Report marked sent and batch history saved. Those lines will not appear in a future decision list.',true);};
+$('printedSave').onclick=async()=>{const batch=pendingPrint;if(busy()||dirty||!batch?.rows.length)return;if(!productionReady())return;const rows=batch.rows.map(r=>currentRows().find(x=>x.key===r.key));if(rows.some((r,i)=>!r||r.alreadyRun||priorBatchHandled(r)||record(r)?.status!=='To Run'||r.fingerprint!==batch.rows[i].fingerprint||review(r).length)){$('reportDone').close();message('The prepared report no longer matches the current To Run list. Print a fresh report before marking it sent.',true);return;}$('reportDone').close();markRows(rows,'Sent to Moulder');db.reports??=[];db.reports.push({...batch,sentAt:now()});db.pendingRunReport=null;pendingPrint=null;selection.clear();await save('Report marked sent and batch history saved. Those lines will not appear in a future decision list.',true);};
 $('search').oninput=()=>{selection.clear();render();};
 document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{tab=button.dataset.tab;selection.clear();render();});
 const profileDrawings=new Map();
@@ -548,7 +600,7 @@ function packetReport(rows,id,savedReport,overrides=displayState()?.mouldingOver
  for(const [i,[number,items]] of groups.entries()){
   items.sort((a,b)=>a.species.localeCompare(b.species)||a.order.localeCompare(b.order)||a.key.localeCompare(b.key));
   const stockBatch=stockPlan.find(g=>g.number===number),orderedTotal=items.reduce((n,r)=>n+r.qty,0),drawings=drawingsFor(number).slice(0,1),total=orderedTotal+(stockBatch?.extraQty||0),profileNames=Array.from(new Set(items.map(r=>r.profile))).join(' / ');
-  const settings=overrideLabel(number,overrides);
+  const settings=overrideLabel(number,overrides,savedReport?.mouldingSizes??displayState()?.mouldingSizes,items);
   const header='<div class="packet-top">KEYSTONE WOOD SPECIALTIES · MOULDER REQUEST</div>'+(printMeta?'<div class="print-meta">'+esc(printMeta)+'</div>':'')+'<div class="group-heading"><div><h1>Moulding '+esc(number)+'</h1><h2>'+esc(profileNames)+'</h2></div><div class="group-total"><strong>'+esc(total)+'</strong><span>pieces to run</span></div></div>'+(settings?'<p class="run-settings">'+esc(settings)+'</p>':'')+(stockBatch?'<div class="stock-batch-banner"><strong>HARD MAPLE STOCK RUN: '+esc(stockBatch.runQty)+' PIECES</strong>'+(items.some(r=>!stock(r))?'<div>Other species: '+esc(items.filter(r=>!stock(r)).reduce((n,r)=>n+r.qty,0))+' pieces, as listed below.</div>':'')+'</div>':'');
   const orderItems=stockBatch?items.filter(r=>!stock(r)):items;
   const body=orderItems.map(r=>{const rev=review(r),flags=[];if(r.stock&&r.long?.length)flags.push('<span class="urgent-label">OVER 8′ — VERIFY STOCK LENGTH</span>');for(const issue of rev)flags.push('<span class="urgent-label">'+esc(issue)+'</span>');return '<tr'+(r.stock?' class="stock-order"':'')+'><td class="order-number">'+esc(r.order)+'<small>'+esc(r.days<0?Math.abs(r.days)+' workdays overdue':r.days+' workdays until due')+'</small></td><td class="qty">'+esc(r.qty)+'</td><td class="sizing">'+esc(sizingLabel(r))+flags.join('')+'</td><td>'+esc(r.species)+'</td><td>'+esc(r.finish||'Not specified')+'</td></tr>';}).join('');
@@ -566,13 +618,14 @@ function prepareReport(rows){
     mouldingOverrides:Object.fromEntries([...new Set(rows.map(row=>row.number))]
       .filter(number=>overrideLabel(number))
       .map(number=>[number,structuredClone(db.mouldingOverrides[number])])),
+    mouldingSizes:Object.fromEntries([...new Set(rows.map(row=>row.number))].filter(number=>db.mouldingSizes?.[number]).map(number=>[number,structuredClone(db.mouldingSizes[number])])),
     stockRuns:stockRunPlan(rows).map(({number,orderedQty,runQty,extraQty})=>({number,orderedQty,runQty,extraQty}))
   };
   return report(rows,id);
 }
 
 $('print').onclick=async()=>{
-  if(!db||busy()||viewingBatch||!hasLoadedSchedule())return;
+  if(!db||busy()||dirty||viewingBatch||!hasLoadedSchedule()||!productionReady())return;
   printing=true;
   pendingPrint=null;
   tab='run';
@@ -591,7 +644,9 @@ $('print').onclick=async()=>{
     const rows=visibleRows();
     if(!rows.length){message('There are no lines to print in To Run.',true);return;}
     await loadDrawings(rows);
+    if(!productionReady())return;
     const html=prepareReport(rows);
+    await keepDraft();
     frame=document.createElement('iframe');
     frame.style.cssText='position:fixed;width:0;height:0;border:0';
     await new Promise((resolve,reject)=>{
@@ -615,7 +670,7 @@ $('print').onclick=async()=>{
 };
 
 window.addEventListener('beforeunload',event=>{
-  if(saving){event.preventDefault();event.returnValue='';}
+  if(saving||generating||dirty||selection.size){event.preventDefault();event.returnValue='';}
 });
 window.addEventListener('focus',()=>refreshShared());
 setInterval(()=>{if(document.visibilityState==='visible')refreshShared();},30000);

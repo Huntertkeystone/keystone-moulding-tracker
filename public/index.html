@@ -229,7 +229,7 @@ dialog p { color: var(--subtle); margin-block: 11px; }
 <header class="topbar">
   <div class="shell">
     <div><div class="eyebrow">Keystone Wood Specialties</div><h1>Moulding Tracker</h1></div>
-    <div class="actions"><button id="print" data-needs-db>Print Moulder Report</button></div>
+    <div class="actions"><a href="/admin.html" target="_blank" rel="noopener">Moulding Admin</a><button id="print" data-needs-db>Print Moulder Report</button></div>
   </div>
 </header>
 <main class="shell">
@@ -263,6 +263,8 @@ dialog p { color: var(--subtle); margin-block: 11px; }
       <button id="generate" class="primary" data-needs-db disabled>Generate</button>
     </div>
   </section>
+  <section id="saveRecovery" class="panel" role="alert" hidden style="border:2px solid #b97520;background:#fff5df"><strong id="saveRecoveryText">Unsaved changes</strong><div class="actions" style="margin-top:10px"><button id="retrySave" class="primary">Retry save</button><button id="recoveryDownload">Download recovery copy</button></div></section>
+  <section id="sizesNeeded" class="panel" role="alert" hidden style="border:2px solid #b13f2c;background:#fff0eb"><h2>Rough sizes needed — work paused</h2><p>Scheduling and printing are paused. The imported list and saved decisions are kept.</p><ul id="sizesNeededList"></ul><div class="actions"><a href="/admin.html" target="_blank" rel="noopener">Open Moulding Admin</a><button id="checkSizes">Check sizes again</button></div><p class="muted">An admin must enter rough width and minimum thickness for each missing profile.</p></section>
   <div id="message" class="notice" role="status">Loading shared tracker…</div>
   <section class="panel worklist" data-working aria-labelledby="workHeading">
     <div class="work-heading"><h2 id="workHeading">Work list</h2><div id="snapshot" class="muted"></div></div>

@@ -65,3 +65,14 @@ Tests cover dimension validation, variable-width coverage, the server-side gate,
 admin permissions, revision conflicts, and preservation of existing work.
 No D1 migration or re-import is required for rough sizes: the catalogue lives in
 existing tracker state. Deploy through the existing GitHub/Cloudflare workflow.
+
+## Admin PDF match bypass
+
+Open Moulding Admin and choose PDF match bypass. Select an affected order/profile,
+enter the confirmed quantities and lengths (include variable widths), and choose
+Approve sizing & bypass match warning. Use 8′ for all pieces is an explicit shortcut.
+The approval edits only that saved snapshot row and records the signed-in admin.
+Its existing row key, batch, statuses and history are retained. Quantity and rough-size
+warnings remain enforced. No PDF re-import or Generate is needed.
+Unsaved sizing entries have a browser draft and closing warning. Failed saves keep
+the editor; revision conflicts require checking the latest warning list.

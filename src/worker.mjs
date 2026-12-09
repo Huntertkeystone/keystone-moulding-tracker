@@ -130,7 +130,7 @@ async function saveCurrentBatchRequest(request, env, email, url) {
     return response({ error: 'The current batch has no schedule to save.' }, 400);
   }
   const data = input.data;
-  for (const field of ['mouldingOverrides', 'mouldingSizes', 'activeBatch', 'priorScheduledArchiveScanAt']) {
+  for (const field of ['mouldingOverrides', 'mouldingSizes', 'pdfMatchBypasses', 'activeBatch', 'priorScheduledArchiveScanAt']) {
     if (Object.hasOwn(current.data, field)) data[field] = current.data[field];
     else delete data[field];
   }
@@ -244,7 +244,7 @@ async function stateRequest(request, env, email, url) {
   let update;
   try {
     if (input.data && typeof input.data === 'object') {
-      for (const field of ['mouldingOverrides', 'mouldingSizes', 'activeBatch', 'priorScheduledArchiveScanAt']) {
+      for (const field of ['mouldingOverrides', 'mouldingSizes', 'pdfMatchBypasses', 'activeBatch', 'priorScheduledArchiveScanAt']) {
         if (Object.hasOwn(current.data, field)) input.data[field] = current.data[field];
         else delete input.data[field];
       }

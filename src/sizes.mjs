@@ -1,6 +1,7 @@
 import { readState, prepareUpdate, writeState } from './state.mjs';
 import { validSize, missingSizes } from '../public/rough-sizes.mjs';
 import { worksheetSizes } from '../public/size-suggestions.mjs';
+import {matchRows,bypassMatch} from './match-bypass.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function sizesRequest(request,env,email,url) {
   const admin=env.TRACKER_SETUP_EMAIL?.trim().toLowerCase()===email.toLowerCase();
@@ -11,11 +12,13 @@ export async function sizesRequest(request,env,email,url) {
   if (!current) return json({error:'Import tracking data before entering sizes.'},503);
   if (request.method==='GET') return json({revision:current.revision,sizes:current.data.mouldingSizes??{},
     missing:missingSizes(current.data),canAdmin:admin,legacyOverrides:current.data.mouldingOverrides??{},
+    matchWarnings:admin?matchRows(current.data):[],email,
     profiles:[...new Map((current.data.snapshot?.rows??[]).map(r=>[r.number,{number:r.number,profile:r.profile}])).values()]});
   let input;
   try {const text=await request.text();if(text.length>4096)throw Error();input=JSON.parse(text);} catch {return json({error:'Invalid size entry.'},400);}
   const {revision,number,size}=input??{};
   if (request.method==='POST') {
+    if(input?.action==='bypass-pdf-match')return bypassMatch(input,current,env,email);
     if(input?.action!=='import-worksheet'||!Number.isSafeInteger(revision))return json({error:'Invalid worksheet import.'},400);
     if(revision!==current.revision)return json({error:'Tracking changed. Check the latest sizes and import again.'},409);
     const sizes={...current.data.mouldingSizes};let importedCount=0;

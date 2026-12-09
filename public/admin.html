@@ -43,7 +43,7 @@
   <header><div class="shell"><p>Keystone Wood Specialties</p><h1>Moulding Admin</h1></div></header>
   <main class="shell">
     <section class="panel">
-      <a href="/">← Back to tracker</a>
+      <a href="/">← Back to tracker</a> · <a href="#matchAdmin">PDF match bypass</a>
       <h2 style="margin-top:14px">Rough moulding sizes</h2>
       <p class="muted">Enter the rough rip width and minimum thickness to the moulder. Fractions and decimals are accepted.</p>
       <p><button id="importWorksheet" type="button" disabled>Import worksheet sizes</button></p>
@@ -63,7 +63,24 @@
     </section>
     <section class="panel"><h2>Sizes needed</h2><p id="missingSizesText" class="muted"></p><div id="missingSizesList" class="row-actions" style="justify-content:start;flex-wrap:wrap"></div></section>
     <section class="panel"><h2>Saved rough sizes</h2><div class="table-wrap"><table><thead><tr><th>Moulding</th><th>Rough width</th><th>Min thickness</th><th>Sticks</th><th>Actions</th></tr></thead><tbody id="sizeRows"></tbody></table></div></section>
+    <section class="panel" id="matchAdmin">
+      <h2>PDF match bypass</h2>
+      <p class="muted">Resolve a warning in the current batch without importing the PDFs again. Check the order's sizing, then approve that line.</p>
+      <p id="matchMessage" role="status">Loading warnings…</p>
+      <div id="matchList" class="row-actions" style="justify-content:start;flex-wrap:wrap"></div>
+      <form id="matchForm" hidden style="margin-top:16px">
+        <fieldset id="matchFields" style="border:0;padding:0;margin:0">
+          <p id="matchDescription"></p>
+          <label for="matchNotes">Confirmed sizing — one line per quantity and size</label>
+          <textarea id="matchNotes" rows="4" maxlength="2500" required style="width:100%;font:inherit;padding:10px;border:1px solid #cfd7e2;border-radius:7px" placeholder="(5) at 8′"></textarea>
+          <p><button id="matchEight" type="button">Use 8′ for all pieces</button></p>
+          <p class="muted">For variable widths, include both width and length, such as (3) at 5″ wide × 8′ long. Rough-size and other order warnings still apply.</p>
+          <button class="primary" type="submit">Approve sizing &amp; bypass match warning</button>
+        </fieldset>
+      </form>
+    </section>
   </main>
   <script type="module" src="/size-admin.mjs"></script>
+  <script type="module" src="/match-admin.mjs"></script>
 </body>
 </html>

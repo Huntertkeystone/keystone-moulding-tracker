@@ -1,0 +1,17 @@
+ADMIN PDF MATCH BYPASS — CURRENT BATCH
+
+Upload the contents to your existing tracker repository, preserving folders,
+and deploy normally. This includes the previous rough-size updates and
+MFG page-break fix. No SQL migration, tracking-file replacement or PDF re-import.
+
+Refresh the page after deployment. Open Moulding Admin -> PDF match bypass.
+Select the affected order/moulding. Enter confirmed sizing (quantity and length,
+plus width for variable mouldings), or explicitly choose Use 8′ for all pieces.
+Click Approve sizing & bypass match warning. Return to the tracker to continue
+with the same batch. Do not click Generate or start a new batch for this fix.
+
+Only the selected PDF-match warning is cleared. Rough-size and other warnings
+remain. The admin approval is recorded, existing statuses/history are retained,
+and failed saves keep the entry in browser recovery storage.
+
+Checks: node --test test/rough-sizes.test.mjs test/schedule-page-break.test.mjs test/match-admin.test.mjs

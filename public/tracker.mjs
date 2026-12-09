@@ -129,6 +129,9 @@ function parseSchedule(text){
   for(const rawLine of text.split('\n')){
     const alreadyRun=rawLine.startsWith(crossedOffPrefix);
     const line=alreadyRun?rawLine.slice(crossedOffPrefix.length):rawLine;
+    // Browser print headers/footers can interrupt a wrapped product description.
+    // Retain the current order through this page furniture, but not section headers.
+    if(/^\s*(?:PAGE_BREAK\s*$|Moulding Schedule(?:\s|$)|https?:\/\/\S+|Page\s+\d+\s+of\s+\d+\s*$)/i.test(line))continue;
     const match=line.match(scheduleRowPattern);
     if(match){
       cur={days:+match[1],order:match[2],qty:+match[3],number:match[4],description:match[5].trim()};

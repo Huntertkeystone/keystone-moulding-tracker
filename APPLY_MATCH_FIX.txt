@@ -1,0 +1,18 @@
+MFG / OE MATCHING FIX
+
+Apply this patch over your latest tracker update.
+Upload public/tracker.mjs and test/schedule-page-break.test.mjs to the same
+paths in your existing repository. Commit and deploy normally.
+Then refresh the tracker, select the two PDFs again, and click Generate.
+No D1 migration or tracking JSON replacement is required.
+
+The MFG browser print split two descriptions across page boundaries.
+The parser now skips print headers/footers and retains the description
+continuation. Exact matching and ambiguous-match checks are retained.
+
+Verified with Moulding Schedule 12-9.pdf and OE Mold 12-8.pdf:
+43 MFG rows, 43 OE rows, zero matching or quantity warnings.
+Affected rows: order 488544 / moulding 5005, order 488661 / moulding 8001.
+Large rough-size print formatting and saved-tracking logic are retained.
+
+Check: node --test test/schedule-page-break.test.mjs test/rough-sizes.test.mjs

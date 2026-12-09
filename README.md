@@ -76,3 +76,15 @@ Its existing row key, batch, statuses and history are retained. Quantity and rou
 warnings remain enforced. No PDF re-import or Generate is needed.
 Unsaved sizing entries have a browser draft and closing warning. Failed saves keep
 the editor; revision conflicts require checking the latest warning list.
+
+## Reprint saved moulder paperwork
+
+Choose Batch history, open a date, then choose Saved paperwork. Use Reprint / Save PDF
+on a saved report. The browser print dialog can print or Save as PDF; keep 100% /
+Actual Size, no margins, and headers/footers off for drawing scale. Saved paperwork
+is also available for the current batch. Reprinting does not update statuses, create
+reports, archive batches, or change the active print confirmation. Copies use the
+saved report rows, stock targets, rough sizes and overrides. They use the current
+drawing files and current print layout. Earlier reports without saved dimensions
+are labelled and do not borrow today's admin dimensions. Only reports actually
+saved in tracker history appear; original PDF bytes are not stored.

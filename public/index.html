@@ -235,7 +235,7 @@ dialog p { color: var(--subtle); margin-block: 11px; }
 <main class="shell">
   <div class="tracking" id="trackingBar">
     <div class="tracking-details"><div id="state">Loading shared tracker…</div><div id="operator" class="muted"></div></div>
-    <div class="actions" data-working><button type="button" id="viewBatches">Batch history</button><button type="button" id="newBatch">New batch</button></div>
+    <div class="actions" data-working><button type="button" id="viewBatches">Batch history</button><button type="button" id="savedPaperwork">Saved paperwork</button><button type="button" id="newBatch">New batch</button></div>
   </div>
   <div id="archiveBanner" class="batch-banner" hidden><strong id="archiveLabel"></strong><button type="button" id="backToBatch">Back to current batch</button></div>
   <form class="panel" id="initialSetup" hidden>
@@ -292,6 +292,7 @@ dialog p { color: var(--subtle); margin-block: 11px; }
   <div class="batch-list" id="batchHistoryList"></div>
   <form method="dialog"><button type="submit">Close</button></form>
 </dialog>
+<dialog id="paperworkHistory" aria-labelledby="paperworkTitle"><h2 id="paperworkTitle">Saved moulder paperwork</h2><p id="paperworkStatus" role="status"></p><p class="muted">Copies use saved report quantities and sizes, with the drawings currently available. Reprinting does not change order statuses.</p><div id="paperworkList" class="batch-list"></div><form method="dialog"><button type="submit">Close</button></form></dialog>
 <dialog id="reportDone" aria-labelledby="reportDoneTitle"><h2 id="reportDoneTitle">Did the report print?</h2><p id="reportDoneDetail"></p><p>Print at 100% / Actual Size, with margins None and headers/footers off. Do not use Fit or Shrink. Verify the 1-inch scale check, then confirm the report is ready for the moulder.</p><div class="actions"><button id="printedSave" class="primary">Printed — Mark Sent &amp; Save</button><button id="notPrinted">Not printed</button></div></dialog>
 <script type="module" src="/tracker.mjs"></script></body></html>
 

@@ -1,5 +1,6 @@
 import { missingSizes, rowSizeIssue, validSize, orderWidths, sameWork } from './rough-sizes.mjs';
 import { readDraft, writeDraft, clearDraft } from './recovery.mjs';
+import { savedPaperwork } from './saved-paperwork.mjs';
 import * as pdfjs from './pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -308,6 +309,7 @@ function render(){
   $('print').hidden=historical||!hasLoadedSchedule();
   $('newBatch').disabled=busy()||historical||(!db?.snapshot&&!Object.keys(db?.records??{}).length);
   $('viewBatches').disabled=busy()||dirty;
+  $('savedPaperwork').disabled=!enabled||busy()||dirty;
   $('archiveBanner').hidden=!historical;
   $('archiveLabel').textContent=historical?batchLabel(viewingBatch):'';
   $('importPanel').hidden=historical;
@@ -394,7 +396,7 @@ function acceptShared(payload){
 }
 
 async function refreshShared(){
-  if(busy()||dirty||$('reportDone').open)return;
+  if(busy()||dirty||$('reportDone').open||$('paperworkHistory').open)return;
   refreshing=true;
   try{
     const payload=await sharedRequest();
@@ -482,6 +484,38 @@ async function openSavedBatch(id){
     render();
   }catch(error){status.textContent=error.message;}
   finally{for(const button of list.querySelectorAll('button'))button.disabled=false;}
+}
+
+$('savedPaperwork').onclick=()=>{
+ if(!db||busy()||dirty)return;
+ const dialog=$('paperworkHistory'),list=$('paperworkList'),status=$('paperworkStatus');
+ list.replaceChildren();const reports=savedPaperwork(displayState());
+ status.textContent=reports.length?'Choose a saved report. Use your print dialog to print or Save as PDF at 100% / Actual Size.':'No saved moulder reports in this batch. Open Batch history and choose another date.';
+ for(const [index,report] of reports.entries()){
+  const entry=document.createElement('div');entry.className='panel';
+  const label=document.createElement('p'),time=report.printedAt??report.sentAt??report.createdAt;
+  const date=Number.isFinite(Date.parse(time))?batchDate.format(new Date(time)):'Date not recorded';
+  label.textContent=date+' · '+new Set(report.rows.map(r=>r.number)).size+' mouldings · '+(report.id??'Report '+(index+1));entry.append(label);
+  if(!Object.keys(report.mouldingSizes).length&&!Object.keys(report.mouldingOverrides).length){const note=document.createElement('p');note.className='muted';note.textContent='Older report: rough sizes were not saved with this report.';entry.append(note);}
+  const button=document.createElement('button');button.type='button';button.textContent='Reprint / Save PDF';button.onclick=()=>reprintSavedPaperwork(report);entry.append(button);list.append(entry);
+ }
+ if(!dialog.open)dialog.showModal();
+};
+
+async function reprintSavedPaperwork(report){
+ if(busy()||dirty||!report?.rows?.length)return;
+ printing=true;render();let frame;
+ try{
+  await loadDrawings(report.rows);
+  const html=packetReport(report.rows,report.id??'Saved report',report,report.mouldingOverrides);
+  frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';
+  await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;frame.srcdoc=html;document.body.append(frame);});
+  await Promise.all(Array.from(frame.contentDocument.images,img=>img.decode()));
+  if($('paperworkHistory').open)$('paperworkHistory').close();
+  frame.contentWindow.focus();frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);
+  message('Saved report opened for reprint / Save as PDF. Order statuses are unchanged.');
+ }catch(error){frame?.remove();message('Could not open saved paperwork. '+(error.message??''),true);}
+ finally{printing=false;render();}
 }
 
 $('viewBatches').onclick=async()=>{
@@ -606,15 +640,16 @@ function drawingsFor(number){return profileDrawings.get(number)||[];}
 const STOCK_RUN_QTY=Object.freeze({'7001':50,'7076':50,'1003':50,'1020':50,'5004':30,'5005':30,'5008':30,'5010':30,'5023':30,'5007':30,'6005':30,'6022':30,'8055':50,'8064':50,'8069':50,'8070':50,'5024':50,'5001':50,'8001':40});
 function stockRunPlan(rows){const grouped=new Map();for(const r of rows){if(!stock(r)||!STOCK_RUN_QTY[r.number])continue;if(!grouped.has(r.number))grouped.set(r.number,[]);grouped.get(r.number).push(r);}return Array.from(grouped,([number,items])=>{const orderedQty=items.reduce((n,r)=>n+r.qty,0),runQty=Math.max(orderedQty,STOCK_RUN_QTY[number]);return {number,orderedQty,runQty,extraQty:runQty-orderedQty,items};}).sort((a,b)=>a.number.localeCompare(b.number,undefined,{numeric:true}));}
 function packetReport(rows,id,savedReport,overrides=displayState()?.mouldingOverrides){
- const meta=savedReport??pendingPrint??{},printed=meta.printedAt?batchDate.format(new Date(meta.printedAt)):'',batchId=meta.batchId?String(meta.batchId).slice(0,8):'',batchStarted=meta.batchStartedAt?batchDate.format(new Date(meta.batchStartedAt)):'';const printMeta=[meta.id?'Report '+meta.id:'',printed?'Printed '+printed:'',batchId?'Batch '+batchId+(batchStarted?' · Started '+batchStarted:''):''].filter(Boolean).join(' · ');const stockPlan=savedReport?.stockRuns??stockRunPlan(rows);const grouped=new Map();for(const r of rows){const key=String(r.number);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
+ const meta=savedReport??pendingPrint??{},printed=meta.printedAt?batchDate.format(new Date(meta.printedAt)):'',batchId=meta.batchId?String(meta.batchId).slice(0,8):'',batchStarted=meta.batchStartedAt?batchDate.format(new Date(meta.batchStartedAt)):'';const printMeta=[meta.reprint?'REPRINT — SAVED REQUEST':'',meta.id?'Report '+meta.id:'',printed?'Printed '+printed:'',batchId?'Batch '+batchId+(batchStarted?' · Started '+batchStarted:''):''].filter(Boolean).join(' · ');const stockPlan=savedReport?.stockRuns??stockRunPlan(rows);const grouped=new Map();for(const r of rows){const key=String(r.number);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
+ const isPacketStock=r=>savedReport&&typeof r.stock==='boolean'?r.stock:stock(r);
  const groups=Array.from(grouped.entries()).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));let sheets=[];
  for(const [i,[number,items]] of groups.entries()){
   items.sort((a,b)=>a.species.localeCompare(b.species)||a.order.localeCompare(b.order)||a.key.localeCompare(b.key));
   const stockBatch=stockPlan.find(g=>g.number===number),orderedTotal=items.reduce((n,r)=>n+r.qty,0),drawings=drawingsFor(number).slice(0,1),total=orderedTotal+(stockBatch?.extraQty||0),profileNames=Array.from(new Set(items.map(r=>r.profile))).join(' / ');
   const settings=printSizeSettings(number,overrides,savedReport?.mouldingSizes??displayState()?.mouldingSizes,items);
-  const header='<div class="packet-top">KEYSTONE WOOD SPECIALTIES · MOULDER REQUEST</div>'+(printMeta?'<div class="print-meta">'+esc(printMeta)+'</div>':'')+'<div class="group-heading"><div><h1>Moulding '+esc(number)+'</h1><h2>'+esc(profileNames)+'</h2></div><div class="group-total"><strong>'+esc(total)+'</strong><span>pieces to run</span></div></div>'+settings+(stockBatch?'<div class="stock-batch-banner"><strong>HARD MAPLE STOCK RUN: '+esc(stockBatch.runQty)+' PIECES</strong>'+(items.some(r=>!stock(r))?'<div>Other species: '+esc(items.filter(r=>!stock(r)).reduce((n,r)=>n+r.qty,0))+' pieces, as listed below.</div>':'')+'</div>':'');
-  const orderItems=stockBatch?items.filter(r=>!stock(r)):items;
-  const body=orderItems.map(r=>{const rev=review(r),flags=[];if(r.stock&&r.long?.length)flags.push('<span class="urgent-label">OVER 8′ — VERIFY STOCK LENGTH</span>');for(const issue of rev)flags.push('<span class="urgent-label">'+esc(issue)+'</span>');return '<tr'+(r.stock?' class="stock-order"':'')+'><td class="order-number">'+esc(r.order)+'<small>'+esc(r.days<0?Math.abs(r.days)+' workdays overdue':r.days+' workdays until due')+'</small></td><td class="qty">'+esc(r.qty)+'</td><td class="sizing">'+esc(sizingLabel(r))+flags.join('')+'</td><td>'+esc(r.species)+'</td><td>'+esc(r.finish||'Not specified')+'</td></tr>';}).join('');
+  const header='<div class="packet-top">KEYSTONE WOOD SPECIALTIES · MOULDER REQUEST</div>'+(printMeta?'<div class="print-meta">'+esc(printMeta)+'</div>':'')+'<div class="group-heading"><div><h1>Moulding '+esc(number)+'</h1><h2>'+esc(profileNames)+'</h2></div><div class="group-total"><strong>'+esc(total)+'</strong><span>pieces to run</span></div></div>'+settings+(stockBatch?'<div class="stock-batch-banner"><strong>HARD MAPLE STOCK RUN: '+esc(stockBatch.runQty)+' PIECES</strong>'+(items.some(r=>!isPacketStock(r))?'<div>Other species: '+esc(items.filter(r=>!isPacketStock(r)).reduce((n,r)=>n+r.qty,0))+' pieces, as listed below.</div>':'')+'</div>':'');
+  const orderItems=stockBatch?items.filter(r=>!isPacketStock(r)):items;
+  const body=orderItems.map(r=>{const rev=savedReport?(r.issues??[]):review(r),flags=[];if(r.stock&&r.long?.length)flags.push('<span class="urgent-label">OVER 8′ — VERIFY STOCK LENGTH</span>');for(const issue of rev)flags.push('<span class="urgent-label">'+esc(issue)+'</span>');return '<tr'+(r.stock?' class="stock-order"':'')+'><td class="order-number">'+esc(r.order)+'<small>'+esc(r.days<0?Math.abs(r.days)+' workdays overdue':r.days+' workdays until due')+'</small></td><td class="qty">'+esc(r.qty)+'</td><td class="sizing">'+esc(sizingLabel(r))+flags.join('')+'</td><td>'+esc(r.species)+'</td><td>'+esc(r.finish||'Not specified')+'</td></tr>';}).join('');
   sheets.push('<section class="packet-sheet group-sheet"><table class="orders-table"><colgroup><col style="width:15%"><col style="width:7%"><col style="width:30%"><col style="width:21%"><col style="width:27%"></colgroup><thead><tr><td colspan="5" class="group-banner">'+header+'</td></tr>'+(orderItems.length?'<tr class="column-labels"><th>Order</th><th>Qty</th><th>Length / width</th><th>Species</th><th>Finish</th></tr>':'')+'</thead><tbody>'+body+'</tbody></table>'+(drawings.length?'':'<div class="drawing-notice missing">PRINT DRAWING MANUALLY</div>')+'<div class="scale-check"><svg xmlns="http://www.w3.org/2000/svg" width="72pt" height="12pt" viewBox="0 0 72 12"><path d="M0 6 H72 M0 1 V11 M72 1 V11" fill="none" stroke="black" stroke-width="0.6"/></svg><br>1 inch</div></section>');
  }
  for(const number of Array.from(new Set(rows.map(r=>r.number))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})))for(const d of drawingsFor(number).slice(0,1))for(const [j,img] of d.pages.entries()){const [w,h]=d.pageSizes[j],rotate=w>612&&h<=612;const style=rotate?'width:'+w+'pt;height:'+h+'pt;left:0;top:0;transform-origin:0 0;transform:translateX('+h+'pt) rotate(90deg)':'width:'+w+'pt;height:'+h+'pt;left:'+Math.max(0,(612-w)/2)+'pt;top:'+Math.max(0,(792-h)/2)+'pt';sheets.push('<section class="packet-sheet drawing-sheet"><img style="'+style+'" src="'+img+'" alt="'+esc(d.name)+'"></section>');}
@@ -627,7 +662,7 @@ function prepareReport(rows){
     id,createdAt:now(),printedAt:now(),batchId:db.activeBatch?.id??'',
     batchStartedAt:db.activeBatch?.startedAt??db.snapshot?.importedAt??'',rows:structuredClone(rows),
     mouldingOverrides:Object.fromEntries([...new Set(rows.map(row=>row.number))]
-      .filter(number=>overrideLabel(number))
+      .filter(number=>db.mouldingOverrides?.[number])
       .map(number=>[number,structuredClone(db.mouldingOverrides[number])])),
     mouldingSizes:Object.fromEntries([...new Set(rows.map(row=>row.number))].filter(number=>db.mouldingSizes?.[number]).map(number=>[number,structuredClone(db.mouldingSizes[number])])),
     stockRuns:stockRunPlan(rows).map(({number,orderedQty,runQty,extraQty})=>({number,orderedQty,runQty,extraQty}))

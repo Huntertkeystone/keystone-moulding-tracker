@@ -1,0 +1,19 @@
+SAVED MOULDER PAPERWORK
+
+Upload this ZIP's contents to your existing repository with folders intact.
+Deploy normally. This includes the prior rough-size, matching and admin-bypass
+updates. No database migration or PDF re-import is needed.
+
+To retrieve old paperwork:
+1. Open Batch history and select the batch date.
+2. Click Saved paperwork.
+3. Choose Reprint / Save PDF for a saved report.
+4. In the print dialog, print or select Save as PDF. Use 100% / Actual Size,
+   margins None, headers/footers off. Check the 1-inch scale line.
+
+Reprints are labelled copies. They do not create a run request or change statuses.
+The report uses its saved rows, quantities, sizes and stock targets. Drawings use
+the files currently available. Older reports with no saved rough sizes say so;
+they do not pick up current admin sizes. Batches with no saved reports say so.
+
+Checks: node --test test/*.test.mjs

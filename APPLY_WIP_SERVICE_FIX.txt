@@ -1,0 +1,23 @@
+OE FINISHING SERVICE VALIDATION FIX
+
+Apply over the latest tracker update supplied in this conversation.
+Upload public/tracker.mjs and test/wip-services.test.mjs into the same paths
+in your repository, commit, and deploy normally. Refresh the tracker, select
+the same two PDFs and click Generate again. No new batch, SQL migration,
+tracking JSON replacement or database reset is required for this patch.
+
+The OE report includes order 488533: Finishing Customer's Moulding, quantity 10,
+with no numbered moulding profile. The old parser counted its invoice and
+then failed row validation because it was not a numbered moulding.
+
+The parser now accounts explicitly for this named finishing service and
+excludes it from moulder work. Unknown unnumbered products, missing invoice
+assignments, duplicate invoice occurrences and unmatched numbered profiles
+remain subject to the existing validation.
+
+Verified on OE Mold 12-16.pdf and Moulding Schedule 12-16.pdf:
+56 numbered OE moulding rows, 56 MFG rows, zero matching/quantity warnings.
+21 regression checks pass. Prior page-break handling, admin bypass, saved
+paperwork, large rough-size print formatting and recovery behavior are retained.
+
+Check: node --test test/*.test.mjs

@@ -146,7 +146,33 @@ function parseSchedule(text){
   if(!rows.length)throw Error('No schedule rows found. An empty or scanned PDF cannot be interpreted as completed work.');
   return rows.map(splitFields);
 }
-function parseWip(text){if(!text.includes('INVOICE')||!text.includes('ASSEMBLE BY'))throw Error('WIP headings missing. Check the selected PDF.');let rows=[],cur=null;for(const l of text.split('\n')){if(/Moulding Schedule|Printed on|ASSEMBLE BY|PAGE_BREAK|^\s*(?:To|From)\s*$/.test(l))continue;if(/^\s*TOTAL\b/.test(l)){cur=null;continue;}let m=l.match(/\b(\d+)\s+(\d{4})\s+-\s+(.*)/), inv=l.match(/^\s*(\d{6})\s+(\d{1,2}\/\d{1,2}\/\d{4})/);if(m){cur={qty:+m[1],number:m[2],description:m[3].trim(),order:null,notes:[],date:''};rows.push(cur);}if(cur&&inv){if(cur.order&&cur.order!==inv[1])throw Error('WIP row alignment changed. Import stopped.');cur.order=inv[1];cur.date=inv[2];}if(cur&&!m){let tail=(inv?l.slice(inv[0].length):l).trim();if(/^\(\d+\)\s+at\b/.test(tail))cur.notes.push(tail);else if(tail){if(cur.notes.length)cur.notes[cur.notes.length-1]+=' '+tail;else cur.description+=' '+tail;}}}let count=(text.match(/^\s*\d{6}\s+\d{1,2}\/\d{1,2}\/\d{4}/gm)||[]).length;if(!rows.length||rows.length!==count||rows.some(r=>!r.order))throw Error('WIP row validation failed. No tracking changes were made.');return rows.map(splitFields);}
+function parseWip(text){
+ if(!text.includes('INVOICE')||!text.includes('ASSEMBLE BY'))throw Error('WIP headings missing. Check the selected PDF.');
+ const rows=[],services=[];let cur=null;
+ for(const l of text.split('\n')){
+  if(/Moulding Schedule|Printed on|ASSEMBLE BY|PAGE_BREAK|^\s*(?:To|From)\s*$/.test(l))continue;
+  if(/^\s*TOTAL\b/.test(l)){cur=null;continue;}
+  const m=l.match(/\b(\d+)\s+(\d{4})\s+-\s+(.*)/);
+  const inv=l.match(/^\s*(\d{6})\s+(\d{1,2}\/\d{1,2}\/\d{4})/);
+  // This named finishing service has an invoice but no profile to run on the moulder.
+  // Account for it explicitly; unknown unnumbered products still fail validation.
+  const service=!m&&l.match(/^\s*(?:\d{6}\s+\d{1,2}\/\d{1,2}\/\d{4}\s+)?(\d+)\s+Finishing Customer['’]s Moulding(?:\s+-|\s*$)/i);
+  if(m){cur={qty:+m[1],number:m[2],description:m[3].trim(),order:null,notes:[],date:''};rows.push(cur);}
+  else if(service){cur={service:true,order:null,date:''};services.push(cur);}
+  if(cur&&inv){
+   if(cur.order&&cur.order!==inv[1])throw Error('WIP row alignment changed. Import stopped.');
+   cur.order=inv[1];cur.date=inv[2];
+  }
+  if(cur&&!cur.service&&!m){
+   const tail=(inv?l.slice(inv[0].length):l).trim();
+   if(/^\(\d+\)\s+at\b/.test(tail))cur.notes.push(tail);
+   else if(tail){if(cur.notes.length)cur.notes[cur.notes.length-1]+=' '+tail;else cur.description+=' '+tail;}
+  }
+ }
+ const count=(text.match(/^\s*\d{6}\s+\d{1,2}\/\d{1,2}\/\d{4}/gm)||[]).length;
+ if(!rows.length||rows.length+services.length!==count||[...rows,...services].some(r=>!r.order))throw Error('WIP row validation failed. No tracking changes were made.');
+ return rows.map(splitFields);
+}
 function stock(r){let s=norm(r.species);return STOCK.has(r.number)&&(['maple','hardmaple','maplehard'].includes(s)||s.includes('paintgrade'));}
 function longNotes(notes){return notes.filter(n=>{n=n.replace(/[′’]/g,"'").replace(/″/g,'"');let found=false;for(const m of n.matchAll(/(\d+(?:\.\d+)?)\s*(?:'|feet\b|ft\b)(?:\s*(\d+(?:\.\d+)?)\s*(?:"|in\b))?/gi))if(+m[1]*12+ +(m[2]||0)>96)found=true;for(const m of n.matchAll(/(\d+(?:\.\d+)?)\s*(?:"|inches\b|in\b)\s*(?:long|length)/gi))if(+m[1]>96)found=true;return found;});}
 async function mergePDFs(a,b){const schedule=parseSchedule(a),wip=parseWip(b),counts=new Map();for(const r of schedule){const key=r.order+'|'+r.number+'|'+norm(r.description);counts.set(key,(counts.get(key)||0)+1);}let rows=[];for(const r of schedule){let issues=[];const matches=wip.filter(w=>w.order===r.order&&w.number===r.number&&norm(w.description)===norm(r.description));let notes=[],date='';if(matches.length!==1)issues.push('WIP match missing or ambiguous — check sizing.');else{notes=matches[0].notes;date=matches[0].date;if(matches[0].qty!==r.qty)issues.push(`Quantity mismatch: schedule ${r.qty}, WIP ${matches[0].qty}.`);let nq=notes.reduce((s,n)=>s+ +(n.match(/^\((\d+)\)/)?.[1]||0),0);if(nq>r.qty)issues.push('Sizing quantities exceed the order line quantity.');}if(counts.get(r.order+'|'+r.number+'|'+norm(r.description))>1)throw Error(`Duplicate indistinguishable lines for ${r.order} / ${r.number}. Import stopped to avoid overwriting one line with another.`);const key=r.order+'-'+r.number+'-'+(await hash(norm(r.description))).slice(0,16);const fingerprint=await hash(JSON.stringify({qty:r.qty,notes:notes.map(n=>n.toLowerCase().replace(/\s+/g,' ').trim()).sort()}));rows.push({...r,key,fingerprint,notes,date,issues,stock:stock(r),long:longNotes(notes)});}return {rows,scheduleCount:schedule.length,wipCount:wip.length};}
